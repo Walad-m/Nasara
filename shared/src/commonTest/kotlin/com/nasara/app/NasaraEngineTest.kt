@@ -1,14 +1,13 @@
 package com.nasara.app
 
 import com.nasara.app.data.NasaraEngine
-import com.nasara.app.domain.BadgeId
 import com.nasara.app.domain.HabitId
 import com.nasara.app.domain.PacingCheckResult
 import com.nasara.app.domain.PhotoProofAnalyzer
 import com.nasara.app.domain.PickedPhoto
+import com.nasara.app.domain.RewardCatalogId
 import com.nasara.app.domain.ScientificCarbonEngine
 import com.nasara.app.domain.Sha256Engine
-import com.nasara.app.domain.TreeStage
 import com.nasara.app.platform.createPlatformHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,17 +30,18 @@ class NasaraEngineTest {
     }
 
     @Test
-    fun scientificEngineAppliesPhotoBonusAndDailyPacingCap() {
-        val base = ScientificCarbonEngine.estimateLocal(HabitId.WALK_OR_CYCLE, photoVerified = false)
-        val verified = ScientificCarbonEngine.estimateLocal(HabitId.WALK_OR_CYCLE, photoVerified = true)
-        assertEquals(510, base.gramsCo2)
-        assertEquals(638, verified.gramsCo2)
+    fun scientificEngineCalculatesQuantityAndPhotoBonus() {
+        val base = ScientificCarbonEngine.estimateLocal(HabitId.PUBLIC_TRANSIT, quantity = 10.0)
+        assertEquals(950, base.gramsCo2)
+        assertEquals(200, base.pointsEarned)
 
-        val allowed = ScientificCarbonEngine.checkDailyPacing(
-            HabitId.AIR_DRY_LAUNDRY,
-            mapOf(HabitId.AIR_DRY_LAUNDRY.name to 1),
+        val verified = ScientificCarbonEngine.estimateLocal(
+            HabitId.CLEAN_COOKING,
+            quantity = 1.0,
+            photoVerified = true,
         )
-        assertIs<PacingCheckResult.Allowed>(allowed)
+        assertEquals(1750, verified.gramsCo2)
+        assertEquals(188, verified.pointsEarned)
 
         val capped = ScientificCarbonEngine.checkDailyPacing(
             HabitId.AIR_DRY_LAUNDRY,
@@ -52,99 +52,99 @@ class NasaraEngineTest {
 
     @Test
     fun hashChainDetectsTampering() {
-        val first = ScientificCarbonEngine.sealReceipt(
-            id = "R1",
+        val first = ScientificCarbonEngine.sealActivity(
+            id = "A1",
             title = "Walk",
+            detailSummary = "3 km",
             habitId = HabitId.WALK_OR_CYCLE,
             gramsCo2 = 510,
-            moneySavedUsd = 0.65,
+            pointsEarned = 105,
+            moneySavedUsd = 0.66,
             timestampIso = "2026-12-06T12:00:00Z",
+            dateIso = "2026-12-06",
             factorSource = "DEFRA",
             factorMethodology = "DEFRA 2025",
             photoProofHash = null,
             prevChainHash = ScientificCarbonEngine.GENESIS_HASH,
-            modeLabel = "Local",
         )
-        val second = ScientificCarbonEngine.sealReceipt(
-            id = "R2",
-            title = "Recycle",
-            habitId = HabitId.SORTED_RECYCLING,
-            gramsCo2 = 2250,
-            moneySavedUsd = 0.45,
-            timestampIso = "2026-12-06T12:05:00Z",
-            factorSource = "EPA",
-            factorMethodology = "EPA WARM",
+        val second = ScientificCarbonEngine.sealActivity(
+            id = "A2",
+            title = "Transit",
+            detailSummary = "8 km",
+            habitId = HabitId.PUBLIC_TRANSIT,
+            gramsCo2 = 760,
+            pointsEarned = 160,
+            moneySavedUsd = 1.44,
+            timestampIso = "2026-12-06T12:15:00Z",
+            dateIso = "2026-12-06",
+            factorSource = "DEFRA",
+            factorMethodology = "DEFRA 2025",
             photoProofHash = null,
             prevChainHash = first.chainHash,
-            modeLabel = "Local",
         )
-        // Stored newest-first
-        assertTrue(ScientificCarbonEngine.verifyReceiptChain(listOf(second, first)))
 
-        // Tamper grams on older entry -> chain verification MUST fail
-        val tamperedFirst = first.copy(gramsCo2 = 9999)
-        assertFalse(ScientificCarbonEngine.verifyReceiptChain(listOf(second, tamperedFirst)))
+        assertTrue(ScientificCarbonEngine.verifyActivityChain(listOf(second, first)))
+        assertFalse(ScientificCarbonEngine.verifyActivityChain(listOf(second, first.copy(pointsEarned = 9999))))
     }
 
     @Test
-    fun photoAnalyzerDetectsPngHeaderAndInfersHabit() {
-        val fakePng = byteArrayOf(
+    fun photoAnalyzerInspectsMagicHeader() {
+        val samplePng = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
             0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
         )
-        val inspection = PhotoProofAnalyzer.inspect("morning_solar_panel.png", fakePng)
+        val inspection = PhotoProofAnalyzer.inspect("my_bike_ride.png", samplePng)
         assertTrue(inspection.isValidImage)
         assertEquals("PNG", inspection.formatLabel)
-        assertEquals(HabitId.SOLAR_OR_UNPLUG, inspection.suggestedHabit)
-        assertEquals(64, inspection.sha256Hex.length)
+        assertEquals(HabitId.WALK_OR_CYCLE, inspection.suggestedHabit)
     }
 
     @Test
-    fun endToEndGamificationLoopGraduatesTreeAndMintsCertificate() {
+    fun endToEndRecordScoreAndRedeemFlowWorks() {
         val engine = NasaraEngine(
             httpClient = createPlatformHttpClient(),
             persistEnabled = false,
             fetchRemoteOnStart = false,
         )
-        val initial = engine.uiState.value.profile
-        assertTrue(initial.floatingBubbles.isNotEmpty(), "Welcome state should have tappable bubbles ready")
+        val initialPoints = engine.uiState.value.profile.availablePoints
+        val initialSteps = engine.uiState.value.profile.todaySteps
+
+        // 1. Record a Walk session
+        engine.addManualSteps(2_500)
+        engine.finishAndSaveWalkSession()
+        val afterWalk = engine.uiState.value.profile
+        assertEquals(initialSteps + 2_500, afterWalk.todaySteps)
+        assertTrue(afterWalk.availablePoints > initialPoints)
         assertTrue(engine.uiState.value.chainIntegrityValid)
 
-        // Collect starter bubbles
-        engine.collectAllBubbles()
-        assertEquals(0, engine.uiState.value.profile.floatingBubbles.size)
+        // 2. Record a Transit commute
+        val ptsBeforeTransit = afterWalk.availablePoints
+        engine.recordTransitTrip(distanceKm = 10, transitType = "Bus")
+        assertEquals(ptsBeforeTransit + 200, engine.uiState.value.profile.availablePoints)
 
-        // Log high-impact habits and collect bubbles until tree graduates past 5,000 g
-        val certsBefore = engine.uiState.value.profile.certificates.size
-        engine.logQuickHabit(HabitId.SORTED_RECYCLING) // +2,250 g
-        engine.logQuickHabit(HabitId.AIR_DRY_LAUNDRY) // +1,800 g
-        engine.collectAllBubbles()
+        // 3. Record a Home recycling action
+        val ptsBeforeHome = engine.uiState.value.profile.availablePoints
+        engine.recordHomeAction(HabitId.SORTED_RECYCLING, quantity = 2)
+        assertEquals(ptsBeforeHome + 320, engine.uiState.value.profile.availablePoints)
 
-        val afterGraduation = engine.uiState.value.profile
-        assertEquals(certsBefore + 1, afterGraduation.certificates.size)
-        assertTrue(BadgeId.TREE_PLANTER in afterGraduation.unlockedBadges)
-        assertTrue(afterGraduation.currentTreeGrams < TreeStage.TREE_MATURITY_GRAMS)
-        assertTrue(engine.uiState.value.chainIntegrityValid)
-
-        // Verify photo proof flow drops a verified golden bubble and unlocks PHOTO_WITNESS badge
-        val sampleJpeg = byteArrayOf(
+        // 4. Submit Photo Proof (+25% bonus)
+        val jpeg = byteArrayOf(
             0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(),
             0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
         )
-        engine.onPhotoPicked(PickedPhoto("clean_stove.jpg", sampleJpeg))
-        engine.confirmPendingPhotoProof()
-        val withPhoto = engine.uiState.value.profile
-        assertTrue(BadgeId.PHOTO_WITNESS in withPhoto.unlockedBadges)
-        assertTrue(withPhoto.floatingBubbles.any { it.isPhotoVerified })
+        engine.onPhotoPicked(PickedPhoto("clean_stove.jpg", jpeg))
+        engine.submitPendingPhotoProof()
+        assertTrue(engine.uiState.value.profile.activities.first().photoProofHash != null)
 
-        // Verify co-op neighbour watering unlocks Shared Shade badge & completes community quest
-        val neighbourId = withPhoto.communityMembers.first { !it.isCurrentUser }.id
-        engine.waterCommunityMember(neighbourId)
-        val afterWater = engine.uiState.value.profile
-        assertTrue(BadgeId.NEIGHBOR_CARE in afterWater.unlockedBadges)
-        val communityQuest = afterWater.quests.first { it.id == "quest_community" }
-        assertTrue(communityQuest.isCompleted)
-        engine.claimQuest("quest_community")
-        assertTrue(engine.uiState.value.profile.quests.first { it.id == "quest_community" }.claimed)
+        // 5. Redeem a real Tree reward with earned points
+        val ptsBeforeRedeem = engine.uiState.value.profile.availablePoints
+        val rewardsBefore = engine.uiState.value.profile.redeemedRewards.size
+        engine.redeemReward(RewardCatalogId.PLANT_REAL_TREE)
+
+        val afterRedeem = engine.uiState.value.profile
+        assertEquals(ptsBeforeRedeem - RewardCatalogId.PLANT_REAL_TREE.pointsCost, afterRedeem.availablePoints)
+        assertEquals(rewardsBefore + 1, afterRedeem.redeemedRewards.size)
+        assertTrue(afterRedeem.redeemedRewards.first().claimCode.startsWith("NSR-TREE-"))
+        assertTrue(engine.uiState.value.chainIntegrityValid)
     }
 }

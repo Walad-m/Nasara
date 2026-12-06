@@ -2,8 +2,10 @@ package com.nasara.app
 
 import androidx.compose.ui.ImageComposeScene
 import com.nasara.app.data.NasaraEngine
+import com.nasara.app.domain.ActiveWalkSession
 import com.nasara.app.domain.NasaraTab
 import com.nasara.app.domain.NasaraUiState
+import com.nasara.app.domain.TrackMode
 import com.nasara.app.platform.createPlatformHttpClient
 import com.nasara.app.ui.NasaraRootContent
 import com.nasara.app.ui.NasaraTheme
@@ -15,7 +17,7 @@ import kotlin.test.assertTrue
 class NasaraSnapshotRenderTest {
 
     @Test
-    fun renderVisualSnapshotsAcrossDesktopAndMobileSizes() {
+    fun renderAllFourFocusedScreensAcrossDesktopAndMobile() {
         val outDir = File("../docs/screenshots")
         if (!outDir.exists()) outDir.mkdirs()
 
@@ -24,56 +26,62 @@ class NasaraSnapshotRenderTest {
             persistEnabled = false,
             fetchRemoteOnStart = false,
         )
-        val baseState = engine.uiState.value
+        val base = engine.uiState.value
 
-        // 1. Default Windows Laptop Desktop Sanctuary (960x640)
+        // 1. Home Screen (Desktop 960x640)
         renderStateToPng(
-            state = baseState.copy(activeTab = NasaraTab.SANCTUARY),
+            state = base.copy(activeTab = NasaraTab.HOME),
             width = 960,
             height = 640,
-            outputFile = File(outDir, "sanctuary_desktop.png"),
+            outputFile = File(outDir, "home_desktop.png"),
         )
 
-        // 2. Royal Canopy Stage 4 Showcase (960x640)
-        val stage4State = baseState.copy(
-            activeTab = NasaraTab.SANCTUARY,
-            profile = baseState.profile.copy(currentTreeGrams = 3_950),
-        )
+        // 2. Track Screen — Active Walk Session (Desktop 960x640)
         renderStateToPng(
-            state = stage4State,
+            state = base.copy(
+                activeTab = NasaraTab.TRACK,
+                activeTrackMode = TrackMode.WALK_BIKE,
+                walkSession = ActiveWalkSession(
+                    isRunning = true,
+                    elapsedSeconds = 1140,
+                    steps = 2_480,
+                    isCycling = false,
+                ),
+            ),
             width = 960,
             height = 640,
-            outputFile = File(outDir, "sanctuary_royal_canopy.png"),
+            outputFile = File(outDir, "track_desktop.png"),
         )
 
-        // 3. Community Forest & Quests Tab (960x640)
+        // 3. Rewards Store Screen (Desktop 960x640)
         renderStateToPng(
-            state = baseState.copy(activeTab = NasaraTab.FOREST),
+            state = base.copy(activeTab = NasaraTab.REWARDS),
             width = 960,
             height = 640,
-            outputFile = File(outDir, "forest_desktop.png"),
+            outputFile = File(outDir, "rewards_desktop.png"),
         )
 
-        // 4. Vault & Certificates Tab (960x640)
+        // 4. Profile & History Screen (Desktop 960x640)
         renderStateToPng(
-            state = baseState.copy(activeTab = NasaraTab.VAULT),
+            state = base.copy(activeTab = NasaraTab.PROFILE),
             width = 960,
             height = 640,
-            outputFile = File(outDir, "vault_desktop.png"),
+            outputFile = File(outDir, "profile_desktop.png"),
         )
 
-        // 5. Android Mobile Portrait Sanctuary (412x840)
+        // 5. Android Mobile Portrait Home (412x840)
         renderStateToPng(
-            state = baseState.copy(activeTab = NasaraTab.SANCTUARY),
+            state = base.copy(activeTab = NasaraTab.HOME),
             width = 412,
             height = 840,
-            outputFile = File(outDir, "sanctuary_mobile.png"),
+            outputFile = File(outDir, "home_mobile.png"),
         )
 
-        assertTrue(File(outDir, "sanctuary_desktop.png").length() > 10_000L)
-        assertTrue(File(outDir, "forest_desktop.png").length() > 10_000L)
-        assertTrue(File(outDir, "vault_desktop.png").length() > 10_000L)
-        assertTrue(File(outDir, "sanctuary_mobile.png").length() > 10_000L)
+        assertTrue(File(outDir, "home_desktop.png").length() > 10_000L)
+        assertTrue(File(outDir, "track_desktop.png").length() > 10_000L)
+        assertTrue(File(outDir, "rewards_desktop.png").length() > 10_000L)
+        assertTrue(File(outDir, "profile_desktop.png").length() > 10_000L)
+        assertTrue(File(outDir, "home_mobile.png").length() > 10_000L)
     }
 
     private fun renderStateToPng(
@@ -86,31 +94,35 @@ class NasaraSnapshotRenderTest {
             NasaraTheme {
                 NasaraRootContent(
                     uiState = state,
-                    todayIso = "2026-12-06",
                     onSelectTab = {},
-                    onCollectBubble = {},
-                    onCollectAllBubbles = {},
-                    onWaterOwnTree = {},
-                    onLogQuickHabit = {},
-                    onPickPhotoProof = {},
-                    onClaimQuest = {},
-                    onWaterMember = {},
-                    onOpenCertificate = {},
-                    onCloseCertificate = {},
+                    onOpenTrackMode = {},
+                    onSelectTrackMode = {},
+                    onSetWalkOrCycle = {},
+                    onStartWalk = {},
+                    onPauseWalk = {},
+                    onAddManualSteps = {},
+                    onDiscardWalk = {},
+                    onFinishWalk = {},
+                    onRecordTransit = { _, _ -> },
+                    onRecordHomeAction = { _, _ -> },
+                    onPickPhoto = {},
+                    onSelectPhotoHabit = {},
+                    onSubmitPhoto = {},
+                    onClearPhoto = {},
+                    onRedeemReward = {},
+                    onOpenRewardDetail = {},
+                    onCloseRewardDetail = {},
                     onSaveApiConfig = {},
                     onExportReceipt = {},
                     onResetDemo = {},
                     onDismissBanner = {},
-                    onSelectPhotoHabit = {},
-                    onConfirmPhoto = {},
-                    onCancelPhoto = {},
                 )
             }
         }
         try {
             val image = scene.render(nanoTime = 1_500_000_000L)
             val data = image.encodeToData(EncodedImageFormat.PNG)
-                ?: error("Failed to encode snapshot PNG for ${outputFile.name}")
+                ?: error("Failed to encode PNG for ${outputFile.name}")
             outputFile.writeBytes(data.bytes)
         } finally {
             scene.close()

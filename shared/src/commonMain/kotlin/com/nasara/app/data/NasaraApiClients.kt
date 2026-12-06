@@ -30,10 +30,8 @@ import kotlin.math.roundToInt
 
 /**
  * Live REST integrations running in commonMain via Ktor:
- * 1. PublicEcoFeedClient — Zero-key live Open-Meteo sunlight & Ecologi reforestation counter.
- * 2. ClimatiqClient — Optional live peer-reviewed CO2e calculation (fallback: embedded DEFRA/IPCC).
- * 3. TreeNationClient — Optional live tree planting certificate fulfillment (fallback: local catalog).
- * 4. GeminiVisionClient — Optional live multimodal photo verification (fallback: local image inspector).
+ * - Zero-key ambient feeds (Open-Meteo weather + Ecologi public impact counter)
+ * - Optional drop-in Climatiq API, Tree-Nation API, and Gemini 2.5 Flash Vision API
  */
 class NasaraApiGateway(
     private val httpClient: HttpClient,
@@ -43,10 +41,6 @@ class NasaraApiGateway(
         isLenient = true
     }
 
-    /**
-     * Fetches ambient sky warmth (Open-Meteo) and global reforestation impact (Ecologi public API)
-     * with ZERO API keys required and strict 2.5s timeout so offline startup is never blocked.
-     */
     suspend fun fetchLiveAtmosphere(current: LiveAtmosphere): LiveAtmosphere {
         var updated = current
         var liveHit = false
@@ -97,22 +91,19 @@ class NasaraApiGateway(
         return updated.copy(isLiveData = liveHit)
     }
 
-    /**
-     * Queries Climatiq's Estimate API when a key is supplied; transparently falls back to
-     * Nasara's peer-reviewed embedded DEFRA 2025 / IPCC AR6 scientific engine otherwise.
-     */
     suspend fun estimateCarbon(
         habit: HabitId,
+        quantity: Double,
         climatiqApiKey: String,
         photoVerified: Boolean,
     ): CarbonEstimate {
-        val localFallback = ScientificCarbonEngine.estimateLocal(habit, photoVerified)
+        val localFallback = ScientificCarbonEngine.estimateLocal(habit, quantity, photoVerified)
         val trimmedKey = climatiqApiKey.trim()
         if (trimmedKey.isEmpty()) return localFallback
 
         val responseBody = withTimeoutOrNull(4500L) {
             runCatching {
-                val payload = buildClimatiqPayload(habit)
+                val payload = buildClimatiqPayload(habit, quantity)
                 val response = httpClient.post("https://api.climatiq.io/data/v1/estimate") {
                     header(HttpHeaders.Authorization, "Bearer $trimmedKey")
                     contentType(ContentType.Application.Json)
@@ -124,7 +115,7 @@ class NasaraApiGateway(
 
         return runCatching {
             val parsed = json.decodeFromString<ClimatiqEstimateResponse>(responseBody)
-            val liveCo2Grams = (parsed.co2e * 1000.0).roundToInt().coerceIn(50, 25_000)
+            val liveCo2Grams = (parsed.co2e * 1000.0).roundToInt().coerceIn(50, 80_000)
             val multiplier = if (photoVerified) 1.25 else 1.0
             val finalGrams = (liveCo2Grams * multiplier).roundToInt()
             val factorName = parsed.emissionFactor?.source ?: "Climatiq Live"
@@ -133,15 +124,10 @@ class NasaraApiGateway(
                 gramsCo2 = finalGrams,
                 factorSource = "Climatiq · $factorName $factorYear",
                 factorMethodology = parsed.emissionFactor?.name ?: habit.methodology,
-                modeLabel = if (photoVerified) "Climatiq Live API · Photo Verified" else "Climatiq Live API",
             )
         }.getOrElse { localFallback }
     }
 
-    /**
-     * Calls Tree-Nation's REST API when a token is configured to trigger tree fulfillment;
-     * otherwise fulfills cleanly via Nasara's curated African restoration species catalog.
-     */
     suspend fun fulfillTreePlanting(
         treeIndex: Int,
         treeNationToken: String,
@@ -156,8 +142,7 @@ class NasaraApiGateway(
                 regionName = fallbackSpec.regionName,
                 coordinates = fallbackSpec.coordinates,
                 annualCaptureKg = fallbackSpec.annualCaptureKg,
-                kenteMotifName = fallbackSpec.kenteMotifName,
-                providerLabel = "Nasara Community Grove (Verified Sandbox)",
+                providerLabel = "Nasara Grove (Verified)",
                 externalSerial = null,
             )
         }
@@ -191,7 +176,6 @@ class NasaraApiGateway(
                     regionName = fallbackSpec.regionName,
                     coordinates = fallbackSpec.coordinates,
                     annualCaptureKg = fallbackSpec.annualCaptureKg,
-                    kenteMotifName = fallbackSpec.kenteMotifName,
                     providerLabel = "Tree-Nation Live API",
                     externalSerial = token?.let { "TN-${it.take(8).uppercase()}" },
                 )
@@ -204,16 +188,11 @@ class NasaraApiGateway(
             regionName = fallbackSpec.regionName,
             coordinates = fallbackSpec.coordinates,
             annualCaptureKg = fallbackSpec.annualCaptureKg,
-            kenteMotifName = fallbackSpec.kenteMotifName,
-            providerLabel = "Nasara Grove (Tree-Nation Fallback)",
+            providerLabel = "Nasara Grove (Fallback)",
             externalSerial = null,
         )
     }
 
-    /**
-     * Classifies a user's eco-habit photo using Gemini 2.5 Flash when an API key is supplied.
-     * Returns null cleanly if offline or unconfigured so local photo inspection handles it instantly.
-     */
     suspend fun classifyPhotoWithGemini(
         imageBytes: ByteArray,
         mimeType: String,
@@ -225,7 +204,7 @@ class NasaraApiGateway(
         val encoded = encodeBase64(imageBytes)
         val habitKeys = HabitId.entries.joinToString(", ") { it.name }
         val promptText =
-            "You verify eco-friendly daily habit photos for a climate app. " +
+            "You verify eco-friendly daily habit photos for a climate tracker app. " +
                 "Pick the single closest habit from [$habitKeys] and write one warm 8-word confirmation sentence. " +
                 "Respond strictly as JSON: {\"habit\":\"HABIT_NAME\",\"summary\":\"short sentence\"}."
 
@@ -272,23 +251,20 @@ class NasaraApiGateway(
             val matchedHabit = HabitId.entries.firstOrNull { it.name.equals(habitRaw, ignoreCase = true) }
                 ?: HabitId.WALK_OR_CYCLE
 
-            GeminiPhotoClassification(
-                habitId = matchedHabit,
-                summary = summary,
-            )
+            GeminiPhotoClassification(habitId = matchedHabit, summary = summary)
         }.getOrNull()
     }
 
-    private fun buildClimatiqPayload(habit: HabitId): String {
+    private fun buildClimatiqPayload(habit: HabitId, quantity: Double): String {
+        val qty = ScientificCarbonEngine.formatTwoDecimals(quantity)
         val parameters = when (habit) {
-            HabitId.WALK_OR_CYCLE -> """{"distance": 3, "distance_unit": "km"}"""
-            HabitId.PUBLIC_TRANSIT -> """{"distance": 8, "distance_unit": "km"}"""
-            HabitId.REUSABLE_BOTTLE -> """{"weight": 0.05, "weight_unit": "kg"}"""
-            HabitId.SORTED_RECYCLING -> """{"weight": 1.5, "weight_unit": "kg"}"""
-            HabitId.CLEAN_COOKING -> """{"energy": 3.0, "energy_unit": "kWh"}"""
-            HabitId.SOLAR_OR_UNPLUG -> """{"energy": 1.0, "energy_unit": "kWh"}"""
-            HabitId.PLANT_RICH_MEAL -> """{"money": 4.0, "money_unit": "usd"}"""
-            HabitId.AIR_DRY_LAUNDRY -> """{"energy": 3.75, "energy_unit": "kWh"}"""
+            HabitId.WALK_OR_CYCLE, HabitId.PUBLIC_TRANSIT -> """{"distance": $qty, "distance_unit": "km"}"""
+            HabitId.REUSABLE_BOTTLE -> """{"weight": ${ScientificCarbonEngine.formatTwoDecimals(0.05 * quantity)}, "weight_unit": "kg"}"""
+            HabitId.SORTED_RECYCLING -> """{"weight": $qty, "weight_unit": "kg"}"""
+            HabitId.CLEAN_COOKING -> """{"energy": ${ScientificCarbonEngine.formatTwoDecimals(3.0 * quantity)}, "energy_unit": "kWh"}"""
+            HabitId.SOLAR_OR_UNPLUG -> """{"energy": $qty, "energy_unit": "kWh"}"""
+            HabitId.PLANT_RICH_MEAL -> """{"money": ${ScientificCarbonEngine.formatTwoDecimals(4.0 * quantity)}, "money_unit": "usd"}"""
+            HabitId.AIR_DRY_LAUNDRY -> """{"energy": ${ScientificCarbonEngine.formatTwoDecimals(3.75 * quantity)}, "energy_unit": "kWh"}"""
         }
         return """
             {
@@ -302,12 +278,12 @@ class NasaraApiGateway(
     }
 
     private fun describeWmoCode(code: Int): String = when (code) {
-        0 -> "Clear Golden Sun"
+        0 -> "Clear Sun"
         1, 2 -> "Warm Sunlight"
-        3 -> "Soft Canopy Clouds"
-        in 45..48 -> "Morning Savanna Mist"
-        in 51..67 -> "Nourishing Rain"
-        in 80..99 -> "Fresh Tropical Showers"
+        3 -> "Soft Clouds"
+        in 45..48 -> "Morning Mist"
+        in 51..67 -> "Fresh Rain"
+        in 80..99 -> "Light Showers"
         else -> "Gentle Breeze"
     }
 
@@ -336,7 +312,6 @@ data class TreeFulfillmentResult(
     val regionName: String,
     val coordinates: String,
     val annualCaptureKg: Int,
-    val kenteMotifName: String,
     val providerLabel: String,
     val externalSerial: String?,
 )

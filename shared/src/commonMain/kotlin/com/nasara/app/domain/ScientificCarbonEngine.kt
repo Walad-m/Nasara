@@ -4,11 +4,10 @@ import kotlin.math.roundToInt
 
 data class CarbonEstimate(
     val gramsCo2: Int,
+    val pointsEarned: Int,
     val moneySavedUsd: Double,
-    val xpReward: Int,
     val factorSource: String,
     val factorMethodology: String,
-    val modeLabel: String,
 )
 
 sealed interface PacingCheckResult {
@@ -17,8 +16,7 @@ sealed interface PacingCheckResult {
 }
 
 /**
- * Peer-reviewed scientific carbon engine + silent anti-abuse realism guard + hash-chain sealer.
- * Runs invisibly behind Nasara's simple 1-tap gamified surface.
+ * Peer-reviewed scientific carbon calculator + points scorer + silent SHA-256 chain sealer.
  */
 object ScientificCarbonEngine {
     const val GENESIS_HASH: String = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -30,7 +28,7 @@ object ScientificCarbonEngine {
         val loggedToday = todayHabitCounts[habit.name] ?: 0
         if (loggedToday >= habit.dailyCap) {
             return PacingCheckResult.DailyLimitReached(
-                friendlyMessage = "Your tree is nourished for \"${habit.shortTitle}\" today (${habit.dailyCap}/${habit.dailyCap}). Try another green habit!",
+                friendlyMessage = "You've reached today's healthy cap for ${habit.shortTitle} (${habit.dailyCap}/${habit.dailyCap}). Try another activity!",
             )
         }
         return PacingCheckResult.Allowed
@@ -38,86 +36,91 @@ object ScientificCarbonEngine {
 
     fun estimateLocal(
         habit: HabitId,
+        quantity: Double = 1.0,
         photoVerified: Boolean = false,
     ): CarbonEstimate {
+        val safeQty = quantity.coerceIn(0.1, 50.0)
         val multiplier = if (photoVerified) 1.25 else 1.0
-        val grams = (habit.baseGramsCo2 * multiplier).roundToInt()
-        val xp = (habit.xpReward * multiplier).roundToInt()
+        val grams = (habit.baseGramsCo2 * safeQty * multiplier).roundToInt().coerceAtLeast(25)
+        val points = (habit.pointsPerUnit * safeQty * multiplier).roundToInt().coerceAtLeast(10)
+        val money = habit.estimatedMoneySavedUsd * safeQty
         return CarbonEstimate(
             gramsCo2 = grams,
-            moneySavedUsd = habit.estimatedMoneySavedUsd,
-            xpReward = xp,
+            pointsEarned = points,
+            moneySavedUsd = money,
             factorSource = if (photoVerified) "${habit.factorCode} (+25% Photo)" else habit.factorCode,
             factorMethodology = habit.methodology,
-            modeLabel = if (photoVerified) "Scientific Engine · Photo Verified" else "Scientific Engine (DEFRA / IPCC)",
         )
     }
 
-    fun sealReceipt(
+    fun sealActivity(
         id: String,
         title: String,
-        habitId: HabitId?,
+        detailSummary: String,
+        habitId: HabitId,
         gramsCo2: Int,
+        pointsEarned: Int,
         moneySavedUsd: Double,
         timestampIso: String,
+        dateIso: String,
         factorSource: String,
         factorMethodology: String,
         photoProofHash: String?,
         prevChainHash: String,
-        modeLabel: String,
-    ): EcoReceipt {
-        val canonicalPayload = buildString {
+    ): ActivityRecord {
+        val payload = buildString {
             append(id).append('|')
             append(title).append('|')
-            append(habitId?.name ?: "BONUS").append('|')
+            append(habitId.name).append('|')
             append(gramsCo2).append('|')
+            append(pointsEarned).append('|')
             append((moneySavedUsd * 100.0).roundToInt()).append('|')
             append(timestampIso).append('|')
             append(factorSource).append('|')
             append(photoProofHash ?: "NONE").append('|')
             append(prevChainHash)
         }
-        val hash = Sha256Engine.sha256Hex(canonicalPayload)
-        return EcoReceipt(
+        val hash = Sha256Engine.sha256Hex(payload)
+        return ActivityRecord(
             id = id,
             title = title,
+            detailSummary = detailSummary,
             habitId = habitId,
             gramsCo2 = gramsCo2,
+            pointsEarned = pointsEarned,
             moneySavedUsd = moneySavedUsd,
             timestampIso = timestampIso,
+            dateIso = dateIso,
             factorSource = factorSource,
             factorMethodology = factorMethodology,
             photoProofHash = photoProofHash,
             prevChainHash = prevChainHash,
             chainHash = hash,
-            modeLabel = modeLabel,
         )
     }
 
-    /**
-     * Verifies the complete SHA-256 hash chain from oldest entry to newest.
-     * Note: receipts in state are stored newest-first for UI display, so verification walks reversed().
-     */
-    fun verifyReceiptChain(receiptsNewestFirst: List<EcoReceipt>): Boolean {
-        if (receiptsNewestFirst.isEmpty()) return true
+    fun verifyActivityChain(activitiesNewestFirst: List<ActivityRecord>): Boolean {
+        if (activitiesNewestFirst.isEmpty()) return true
         var expectedPrev = GENESIS_HASH
-        for (receipt in receiptsNewestFirst.asReversed()) {
-            if (receipt.prevChainHash != expectedPrev) return false
-            val recomputed = sealReceipt(
-                id = receipt.id,
-                title = receipt.title,
-                habitId = receipt.habitId,
-                gramsCo2 = receipt.gramsCo2,
-                moneySavedUsd = receipt.moneySavedUsd,
-                timestampIso = receipt.timestampIso,
-                factorSource = receipt.factorSource,
-                factorMethodology = receipt.factorMethodology,
-                photoProofHash = receipt.photoProofHash,
-                prevChainHash = receipt.prevChainHash,
-                modeLabel = receipt.modeLabel,
+        for (item in activitiesNewestFirst.asReversed()) {
+            if (item.prevChainHash != expectedPrev) return false
+            val recomputed = sealActivity(
+                id = item.id,
+                title = item.title,
+                detailSummary = item.detailSummary,
+                habitId = item.habitId,
+                gramsCo2 = item.gramsCo2,
+                pointsEarned = item.pointsEarned,
+                moneySavedUsd = item.moneySavedUsd,
+                timestampIso = item.timestampIso,
+                dateIso = item.dateIso,
+                factorSource = item.factorSource,
+                factorMethodology = item.factorMethodology,
+                photoProofHash = item.photoProofHash,
+                prevChainHash = item.prevChainHash,
             ).chainHash
-            if (recomputed != receipt.chainHash) return false
-            expectedPrev = receipt.chainHash
+            if (recomputed != item.chainHash) return false
+            expectedPrev = item.chainHash
         }
         return true
     }
@@ -128,6 +131,19 @@ object ScientificCarbonEngine {
         else -> "$grams g"
     }
 
+    fun formatPoints(points: Int): String {
+        val text = points.toString()
+        if (text.length <= 3) return text
+        val sb = StringBuilder()
+        var count = 0
+        for (i in text.lastIndex downTo 0) {
+            if (count > 0 && count % 3 == 0) sb.append(',')
+            sb.append(text[i])
+            count++
+        }
+        return sb.reverse().toString()
+    }
+
     fun formatUsd(amount: Double): String = "$${formatTwoDecimals(amount)}"
 
     fun formatTwoDecimals(value: Double): String {
@@ -136,5 +152,12 @@ object ScientificCarbonEngine {
         val cents = kotlin.math.abs(scaled % 100)
         val centsText = if (cents < 10) "0$cents" else "$cents"
         return "$whole.$centsText"
+    }
+
+    fun formatOneDecimal(value: Double): String {
+        val scaled = (value * 10.0).roundToInt()
+        val whole = scaled / 10
+        val tenth = kotlin.math.abs(scaled % 10)
+        return "$whole.$tenth"
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,14 +25,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,31 +42,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.nasara.app.data.NasaraEngine
+import com.nasara.app.domain.ApiConfiguration
 import com.nasara.app.domain.CelebrationBanner
 import com.nasara.app.domain.HabitId
 import com.nasara.app.domain.NasaraTab
 import com.nasara.app.domain.NasaraUiState
+import com.nasara.app.domain.RedeemedReward
+import com.nasara.app.domain.RewardCatalogId
 import com.nasara.app.domain.ScientificCarbonEngine
-import com.nasara.app.domain.TreeCertificate
-import com.nasara.app.platform.currentIsoDate
+import com.nasara.app.domain.TrackMode
 import com.nasara.app.platform.pickProofImage
 import kotlinx.coroutines.delay
 
 @Composable
 fun NasaraApp(engine: NasaraEngine) {
     val uiState by engine.uiState.collectAsState()
-    val todayIso = currentIsoDate()
 
     LaunchedEffect(uiState.banner?.id) {
         if (uiState.banner != null) {
-            delay(4400L)
+            delay(4200L)
             engine.dismissBanner()
         }
     }
@@ -77,58 +74,61 @@ fun NasaraApp(engine: NasaraEngine) {
     NasaraTheme {
         NasaraRootContent(
             uiState = uiState,
-            todayIso = todayIso,
             onSelectTab = engine::selectTab,
-            onCollectBubble = engine::collectBubble,
-            onCollectAllBubbles = engine::collectAllBubbles,
-            onWaterOwnTree = engine::waterOwnTree,
-            onLogQuickHabit = engine::logQuickHabit,
-            onPickPhotoProof = {
+            onOpenTrackMode = engine::openTrackInMode,
+            onSelectTrackMode = engine::selectTrackMode,
+            onSetWalkOrCycle = engine::setWalkOrCycleMode,
+            onStartWalk = engine::startWalkSession,
+            onPauseWalk = engine::pauseWalkSession,
+            onAddManualSteps = engine::addManualSteps,
+            onDiscardWalk = engine::discardWalkSession,
+            onFinishWalk = engine::finishAndSaveWalkSession,
+            onRecordTransit = engine::recordTransitTrip,
+            onRecordHomeAction = engine::recordHomeAction,
+            onPickPhoto = {
                 pickProofImage { picked ->
-                    if (picked != null) {
-                        engine.onPhotoPicked(picked)
-                    }
+                    if (picked != null) engine.onPhotoPicked(picked)
                 }
             },
-            onClaimQuest = engine::claimQuest,
-            onWaterMember = engine::waterCommunityMember,
-            onOpenCertificate = engine::openCertificate,
-            onCloseCertificate = engine::closeCertificate,
+            onSelectPhotoHabit = engine::updateSuggestedPhotoHabit,
+            onSubmitPhoto = engine::submitPendingPhotoProof,
+            onClearPhoto = engine::clearPendingPhoto,
+            onRedeemReward = engine::redeemReward,
+            onOpenRewardDetail = engine::openRewardDetail,
+            onCloseRewardDetail = engine::closeRewardDetail,
             onSaveApiConfig = engine::updateApiConfiguration,
             onExportReceipt = engine::exportVerifiableReceipt,
             onResetDemo = engine::resetDemoProfile,
             onDismissBanner = engine::dismissBanner,
-            onSelectPhotoHabit = engine::updateSuggestedPhotoHabit,
-            onConfirmPhoto = engine::confirmPendingPhotoProof,
-            onCancelPhoto = engine::cancelPendingPhoto,
         )
     }
 }
 
-/**
- * Stateless entry composable (also used directly by offscreen desktop snapshot tests!).
- */
 @Composable
 fun NasaraRootContent(
     uiState: NasaraUiState,
-    todayIso: String,
     onSelectTab: (NasaraTab) -> Unit,
-    onCollectBubble: (String) -> Unit,
-    onCollectAllBubbles: () -> Unit,
-    onWaterOwnTree: () -> Unit,
-    onLogQuickHabit: (HabitId) -> Unit,
-    onPickPhotoProof: () -> Unit,
-    onClaimQuest: (String) -> Unit,
-    onWaterMember: (String) -> Unit,
-    onOpenCertificate: (TreeCertificate) -> Unit,
-    onCloseCertificate: () -> Unit,
-    onSaveApiConfig: (com.nasara.app.domain.ApiConfiguration) -> Unit,
+    onOpenTrackMode: (TrackMode) -> Unit,
+    onSelectTrackMode: (TrackMode) -> Unit,
+    onSetWalkOrCycle: (Boolean) -> Unit,
+    onStartWalk: () -> Unit,
+    onPauseWalk: () -> Unit,
+    onAddManualSteps: (Int) -> Unit,
+    onDiscardWalk: () -> Unit,
+    onFinishWalk: () -> Unit,
+    onRecordTransit: (Int, String) -> Unit,
+    onRecordHomeAction: (HabitId, Int) -> Unit,
+    onPickPhoto: () -> Unit,
+    onSelectPhotoHabit: (HabitId) -> Unit,
+    onSubmitPhoto: () -> Unit,
+    onClearPhoto: () -> Unit,
+    onRedeemReward: (RewardCatalogId) -> Unit,
+    onOpenRewardDetail: (RedeemedReward) -> Unit,
+    onCloseRewardDetail: () -> Unit,
+    onSaveApiConfig: (ApiConfiguration) -> Unit,
     onExportReceipt: () -> Unit,
     onResetDemo: () -> Unit,
     onDismissBanner: () -> Unit,
-    onSelectPhotoHabit: (HabitId) -> Unit,
-    onConfirmPhoto: () -> Unit,
-    onCancelPhoto: () -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -140,10 +140,8 @@ fun NasaraRootContent(
         val isCompact = maxWidth < 720.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Signature 5dp Kente Strip-Loom Ribbon across top edge
             KenteWeaveRibbon(height = 5.dp)
 
-            // Editorial Header Bar
             NasaraTopHeader(
                 uiState = uiState,
                 isCompact = isCompact,
@@ -152,46 +150,59 @@ fun NasaraRootContent(
 
             HorizontalDivider(color = NasaraPalette.BorderHairline, thickness = 1.dp)
 
-            // Main Content Viewport
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
                 when (uiState.activeTab) {
-                    NasaraTab.SANCTUARY -> SanctuaryScreen(
+                    NasaraTab.HOME -> HomeScreen(
                         uiState = uiState,
-                        todayIso = todayIso,
                         isCompact = isCompact,
-                        onCollectBubble = onCollectBubble,
-                        onCollectAllBubbles = onCollectAllBubbles,
-                        onWaterOwnTree = onWaterOwnTree,
-                        onLogQuickHabit = onLogQuickHabit,
-                        onPickPhotoProof = onPickPhotoProof,
+                        onStartActivity = { onSelectTab(NasaraTab.TRACK) },
+                        onOpenRewards = { onSelectTab(NasaraTab.REWARDS) },
+                        onOpenTrackMode = onOpenTrackMode,
+                        onViewAllHistory = { onSelectTab(NasaraTab.PROFILE) },
                     )
 
-                    NasaraTab.FOREST -> ForestScreen(
+                    NasaraTab.TRACK -> TrackScreen(
                         uiState = uiState,
                         isCompact = isCompact,
-                        onClaimQuest = onClaimQuest,
-                        onWaterMember = onWaterMember,
+                        onSelectMode = onSelectTrackMode,
+                        onSetWalkOrCycle = onSetWalkOrCycle,
+                        onStartWalk = onStartWalk,
+                        onPauseWalk = onPauseWalk,
+                        onAddManualSteps = onAddManualSteps,
+                        onDiscardWalk = onDiscardWalk,
+                        onFinishWalk = onFinishWalk,
+                        onRecordTransit = onRecordTransit,
+                        onRecordHomeAction = onRecordHomeAction,
+                        onPickPhoto = onPickPhoto,
+                        onSelectPhotoHabit = onSelectPhotoHabit,
+                        onSubmitPhoto = onSubmitPhoto,
+                        onClearPhoto = onClearPhoto,
                     )
 
-                    NasaraTab.VAULT -> VaultScreen(
+                    NasaraTab.REWARDS -> RewardsScreen(
                         uiState = uiState,
                         isCompact = isCompact,
-                        onOpenCertificate = onOpenCertificate,
+                        onRedeemReward = onRedeemReward,
+                        onOpenRewardDetail = onOpenRewardDetail,
+                    )
+
+                    NasaraTab.PROFILE -> ProfileScreen(
+                        uiState = uiState,
+                        isCompact = isCompact,
                         onSaveApiConfig = onSaveApiConfig,
                         onExportReceipt = onExportReceipt,
                         onResetDemo = onResetDemo,
                     )
                 }
 
-                // Floating Frosted Bottom Pill Navigation on Compact/Mobile widths
+                // Floating Solid Bottom Navigation Pill on Mobile / Compact Widths
                 if (isCompact) {
                     FloatingNavPill(
                         activeTab = uiState.activeTab,
-                        floatingBubbleCount = uiState.profile.floatingBubbles.size,
                         onSelectTab = onSelectTab,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -199,7 +210,7 @@ fun NasaraRootContent(
                     )
                 }
 
-                // Non-intrusive Celebratory Floating Banner
+                // Non-intrusive Celebration Toast Banner
                 androidx.compose.animation.AnimatedVisibility(
                     visible = uiState.banner != null,
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
@@ -213,33 +224,17 @@ fun NasaraRootContent(
                         ),
                 ) {
                     uiState.banner?.let { banner ->
-                        CelebrationBannerCard(
-                            banner = banner,
-                            onDismiss = onDismissBanner,
-                        )
+                        CelebrationToast(banner = banner, onDismiss = onDismissBanner)
                     }
                 }
             }
         }
 
-        // Scrollable Certificate Inspection Modal
-        uiState.selectedCertificate?.let { cert ->
-            CertificateDetailDialog(
-                certificate = cert,
-                onDismiss = onCloseCertificate,
-            )
-        }
-
-        // Scrollable Photo Proof Confirmation Modal
-        uiState.pendingPhoto?.let { photo ->
-            PhotoProofConfirmDialog(
-                fileName = photo.fileName,
-                summary = uiState.photoPreviewSummary ?: "Photo ready for verification",
-                selectedHabit = uiState.suggestedPhotoHabit,
-                isBusy = uiState.isBusy,
-                onSelectHabit = onSelectPhotoHabit,
-                onConfirm = onConfirmPhoto,
-                onCancel = onCancelPhoto,
+        // Scrollable Redeemed Reward Voucher / Tree Certificate Modal
+        uiState.selectedReward?.let { reward ->
+            RewardVoucherDialog(
+                reward = reward,
+                onDismiss = onCloseRewardDetail,
             )
         }
     }
@@ -260,7 +255,6 @@ private fun NasaraTopHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Brand Editorial Wordmark
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = if (isCompact) Modifier.weight(1f) else Modifier,
@@ -275,43 +269,26 @@ private fun NasaraTopHeader(
                 KenteDiamond(color = NasaraPalette.GoldLuminous, size = 11.dp)
             }
             Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Nasara",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NasaraPalette.InkTuntum,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (!isCompact) {
-                    Text(
-                        text = "EVERYDAY CLIMATE SANCTUARY",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
-                            letterSpacing = 1.4.sp,
-                            color = NasaraPalette.InkMuted,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+            Text(
+                text = "Nasara",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 21.sp,
+                    color = NasaraPalette.InkTuntum,
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
         }
 
-        // Centered Floating Pill Navigation on Desktop / Tablet
         if (!isCompact) {
             FloatingNavPill(
                 activeTab = uiState.activeTab,
-                floatingBubbleCount = profile.floatingBubbles.size,
                 onSelectTab = onSelectTab,
             )
         }
 
-        // Compact Streak Flame + Level Pills (strictly single-line!)
+        // Compact single-line Score & Streak badges
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -329,10 +306,7 @@ private fun NasaraTopHeader(
                     NasaraIcon(kind = NasaraIconKind.FLAME, tint = NasaraPalette.GoldSika, size = 13.dp)
                     Text(
                         text = "${profile.streakDays}d",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = NasaraPalette.InkTuntum,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -340,26 +314,21 @@ private fun NasaraTopHeader(
             }
 
             Surface(
+                modifier = Modifier.clickable { onSelectTab(NasaraTab.REWARDS) },
                 shape = RoundedCornerShape(999.dp),
-                color = NasaraPalette.CanvasFitaa,
-                border = BorderStroke(1.dp, NasaraPalette.BorderHairline),
+                color = NasaraPalette.EmeraldSoft,
+                border = BorderStroke(1.dp, NasaraPalette.EmeraldBorder),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    KenteDiamond(color = NasaraPalette.EmeraldAhaban, size = 6.dp)
-                    Text(
-                        text = "Lv. ${profile.level}",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = NasaraPalette.EmeraldAhaban,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                Text(
+                    text = "${ScientificCarbonEngine.formatPoints(profile.availablePoints)} pts",
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = NasaraPalette.EmeraldAhaban,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -368,7 +337,6 @@ private fun NasaraTopHeader(
 @Composable
 private fun FloatingNavPill(
     activeTab: NasaraTab,
-    floatingBubbleCount: Int,
     onSelectTab: (NasaraTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -383,7 +351,7 @@ private fun FloatingNavPill(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NasaraTab.entries.forEach { tab ->
@@ -394,9 +362,9 @@ private fun FloatingNavPill(
                         .clip(tabShape)
                         .background(if (selected) NasaraPalette.InkTuntum else Color.Transparent)
                         .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (selected) {
                         KenteDiamond(color = NasaraPalette.GoldLuminous, size = 6.dp)
@@ -404,20 +372,13 @@ private fun FloatingNavPill(
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 12.5.sp,
                             color = if (selected) Color.White else NasaraPalette.InkSecondary,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         maxLines = 1,
                         softWrap = false,
                     )
-                    if (tab == NasaraTab.SANCTUARY && floatingBubbleCount > 0 && !selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(NasaraPalette.EmeraldVibrant),
-                        )
-                    }
                 }
             }
         }
@@ -425,18 +386,18 @@ private fun FloatingNavPill(
 }
 
 @Composable
-private fun CelebrationBannerCard(
+private fun CelebrationToast(
     banner: CelebrationBanner,
     onDismiss: () -> Unit,
 ) {
-    val bg = if (banner.isGoldMilestone) NasaraPalette.InkTuntum else NasaraPalette.SurfacePure
-    val border = if (banner.isGoldMilestone) NasaraPalette.GoldSika else NasaraPalette.EmeraldBorder
-    val titleColor = if (banner.isGoldMilestone) NasaraPalette.GoldLuminous else NasaraPalette.EmeraldAhaban
-    val subtitleColor = if (banner.isGoldMilestone) Color(0xFFE7E4DC) else NasaraPalette.InkSecondary
+    val bg = if (banner.isGold) NasaraPalette.InkTuntum else NasaraPalette.SurfacePure
+    val border = if (banner.isGold) NasaraPalette.GoldSika else NasaraPalette.EmeraldBorder
+    val titleColor = if (banner.isGold) NasaraPalette.GoldLuminous else NasaraPalette.EmeraldAhaban
+    val subColor = if (banner.isGold) Color(0xFFE7E4DC) else NasaraPalette.InkSecondary
 
     Surface(
         modifier = Modifier
-            .widthIn(max = 520.dp)
+            .widthIn(max = 500.dp)
             .fillMaxWidth()
             .clickable(onClick = onDismiss),
         shape = RoundedCornerShape(18.dp),
@@ -450,23 +411,20 @@ private fun CelebrationBannerCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KenteDiamond(
-                color = if (banner.isGoldMilestone) NasaraPalette.GoldLuminous else NasaraPalette.EmeraldVibrant,
+                color = if (banner.isGold) NasaraPalette.GoldLuminous else NasaraPalette.EmeraldVibrant,
                 size = 9.dp,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = banner.title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        color = titleColor,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                    style = MaterialTheme.typography.titleSmall.copy(color = titleColor, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = banner.subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(color = subtitleColor),
+                    style = MaterialTheme.typography.bodySmall.copy(color = subColor),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -476,8 +434,8 @@ private fun CelebrationBannerCard(
 }
 
 @Composable
-private fun CertificateDetailDialog(
-    certificate: TreeCertificate,
+private fun RewardVoucherDialog(
+    reward: RedeemedReward,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -489,7 +447,7 @@ private fun CertificateDetailDialog(
                 .heightIn(max = 520.dp),
             showKenteCap = true,
             borderColor = NasaraPalette.GoldBorder,
-            contentPadding = 20.dp,
+            contentPadding = 22.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -497,43 +455,49 @@ private fun CertificateDetailDialog(
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "NASARA TREE CERTIFICATE",
-                        style = MaterialTheme.typography.labelSmall.copy(color = NasaraPalette.GoldSika),
-                    )
-                    Text(
-                        text = certificate.serialId,
-                        style = MaterialTheme.typography.labelMedium.copy(color = NasaraPalette.InkTuntum),
-                    )
-                }
+                Text(
+                    text = "NASARA REWARD RECEIPT",
+                    style = MaterialTheme.typography.labelSmall.copy(color = NasaraPalette.GoldSika),
+                )
+                Text(
+                    text = reward.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
 
-                Text(
-                    text = certificate.commonName,
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 24.sp),
-                )
-                Text(
-                    text = certificate.speciesName,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontStyle = FontStyle.Italic,
-                    ),
-                )
+                // Prominent Claim Code Box
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = NasaraPalette.GoldSoft,
+                    border = BorderStroke(1.dp, NasaraPalette.GoldBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "CLAIM / CERTIFICATE CODE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, color = NasaraPalette.GoldSika),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = reward.claimCode,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 22.sp,
+                                color = NasaraPalette.InkTuntum,
+                            ),
+                        )
+                    }
+                }
 
                 HorizontalDivider(color = NasaraPalette.BorderHairline)
 
-                CertificateMetaRow("Restoration Region", certificate.regionName)
-                CertificateMetaRow("Coordinates", certificate.coordinates)
-                CertificateMetaRow("Planted Date", certificate.plantedDateIso)
-                CertificateMetaRow("Estimated Annual Capture", "${certificate.annualCaptureKg} kg CO2 / year")
-                CertificateMetaRow("Energy Grown", ScientificCarbonEngine.formatGramsCompact(certificate.energyInvestedGrams))
-                CertificateMetaRow("Kente Craft Seal", certificate.kenteMotifName)
-                CertificateMetaRow("Fulfillment Partner", certificate.fulfillmentProvider)
-                CertificateMetaRow("SHA-256 Proof Seal", "${certificate.proofHash.take(28)}…")
+                VoucherMeta("Fulfillment Partner", reward.partnerName)
+                VoucherMeta("Details", reward.detailLine)
+                VoucherMeta("Location / Redemption Info", reward.coordinatesOrMeta)
+                VoucherMeta("Points Redeemed", "${reward.pointsSpent} pts · ${reward.redeemedDateIso}")
+                VoucherMeta("SHA-256 Proof Seal", "${reward.proofHash.take(28)}...")
 
                 Spacer(Modifier.height(6.dp))
 
@@ -541,12 +505,9 @@ private fun CertificateDetailDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(42.dp),
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NasaraPalette.InkTuntum,
-                        contentColor = Color.White,
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = NasaraPalette.InkTuntum),
                 ) {
-                    Text("Close Certificate")
+                    Text("Done", color = Color.White)
                 }
             }
         }
@@ -554,7 +515,7 @@ private fun CertificateDetailDialog(
 }
 
 @Composable
-private fun CertificateMetaRow(label: String, value: String) {
+private fun VoucherMeta(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(
             text = label.uppercase(),
@@ -564,135 +525,5 @@ private fun CertificateMetaRow(label: String, value: String) {
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(color = NasaraPalette.InkTuntum),
         )
-    }
-}
-
-@Composable
-private fun PhotoProofConfirmDialog(
-    fileName: String,
-    summary: String,
-    selectedHabit: HabitId,
-    isBusy: Boolean,
-    onSelectHabit: (HabitId) -> Unit,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Dialog(onDismissRequest = onCancel) {
-        val scroll = rememberScrollState()
-        EditorialCard(
-            modifier = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .heightIn(max = 520.dp),
-            showKenteCap = true,
-            borderColor = NasaraPalette.GoldBorder,
-            contentPadding = 18.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "PHOTO PROOF · +25% GOLDEN ENERGY",
-                    style = MaterialTheme.typography.labelSmall.copy(color = NasaraPalette.GoldSika),
-                )
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = NasaraPalette.GoldSoft,
-                    border = BorderStroke(1.dp, NasaraPalette.GoldBorder),
-                ) {
-                    Text(
-                        text = if (isBusy) "Analyzing photo with Gemini Vision…" else summary,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall.copy(color = NasaraPalette.InkTuntum),
-                    )
-                }
-
-                Text(
-                    text = "Confirm which habit this photo shows:",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-
-                HabitId.entries.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pair.forEach { habit ->
-                            val isSelected = habit == selectedHabit
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(
-                                        BorderStroke(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) NasaraPalette.EmeraldAhaban else NasaraPalette.BorderHairline,
-                                        ),
-                                        RoundedCornerShape(12.dp),
-                                    )
-                                    .clickable { onSelectHabit(habit) },
-                                color = if (isSelected) NasaraPalette.EmeraldSoft else NasaraPalette.CanvasFitaa,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    NasaraIcon(
-                                        kind = habit.toIconKind(),
-                                        tint = if (isSelected) NasaraPalette.EmeraldAhaban else NasaraPalette.InkSecondary,
-                                        size = 15.dp,
-                                    )
-                                    Text(
-                                        text = habit.shortTitle,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 12.sp,
-                                            color = if (isSelected) NasaraPalette.EmeraldAhaban else NasaraPalette.InkTuntum,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onCancel,
-                        modifier = Modifier.weight(0.9f).height(42.dp),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text("Cancel", color = NasaraPalette.InkSecondary)
-                    }
-                    Button(
-                        onClick = onConfirm,
-                        enabled = !isBusy,
-                        modifier = Modifier.weight(1.3f).height(42.dp),
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NasaraPalette.EmeraldAhaban,
-                            contentColor = Color.White,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) {
-                        Text("Drop Golden Bubble", maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        }
     }
 }

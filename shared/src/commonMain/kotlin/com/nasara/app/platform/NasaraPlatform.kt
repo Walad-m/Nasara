@@ -24,6 +24,14 @@ expect fun exportTextReport(fileName: String, content: String): String
 
 expect fun pickProofImage(onResult: (PickedPhoto?) -> Unit)
 
+/**
+ * Starts listening to real hardware step sensors when available (Android TYPE_STEP_DETECTOR).
+ * Returns true if a real hardware sensor is actively reporting steps; false falls back to live timer pacing.
+ */
+expect fun startHardwareStepTracking(onStepsDetected: (Int) -> Unit): Boolean
+
+expect fun stopHardwareStepTracking()
+
 @Composable
 expect fun PlatformVerticalScrollbar(
     scrollState: ScrollState,

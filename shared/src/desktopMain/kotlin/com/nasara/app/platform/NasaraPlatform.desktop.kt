@@ -31,7 +31,7 @@ private fun profileFile(): File {
     val home = System.getProperty("user.home").orEmpty().ifBlank { "." }
     val dir = File(home, ".nasara")
     if (!dir.exists()) dir.mkdirs()
-    return File(dir, "nasara_profile_v1.json")
+    return File(dir, "nasara_profile_v2.json")
 }
 
 actual fun loadSavedProfileJson(): String? = runCatching {
@@ -42,7 +42,7 @@ actual fun loadSavedProfileJson(): String? = runCatching {
 actual fun saveProfileJson(json: String) {
     runCatching {
         val target = profileFile()
-        val temp = File(target.parentFile, "nasara_profile_v1.json.tmp")
+        val temp = File(target.parentFile, "nasara_profile_v2.json.tmp")
         temp.writeText(json, Charsets.UTF_8)
         if (!temp.renameTo(target)) {
             target.writeText(json, Charsets.UTF_8)
@@ -95,6 +95,12 @@ actual fun pickProofImage(onResult: (PickedPhoto?) -> Unit) {
     }
     thread.isDaemon = true
     thread.start()
+}
+
+actual fun startHardwareStepTracking(onStepsDetected: (Int) -> Unit): Boolean = false
+
+actual fun stopHardwareStepTracking() {
+    // Desktop uses live session pacing & manual step entry
 }
 
 private val desktopScrollbarStyle = ScrollbarStyle(

@@ -2,6 +2,10 @@ package com.nasara.app.platform
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -25,6 +29,9 @@ object NasaraAndroidBridge {
     var photoPickerLauncher: (((PickedPhoto?) -> Unit) -> Unit)? = null
 }
 
+private var activeSensorManager: SensorManager? = null
+private var activeStepListener: SensorEventListener? = null
+
 actual fun createPlatformHttpClient(): HttpClient = HttpClient(OkHttp) {
     engine {
         config {
@@ -36,7 +43,7 @@ actual fun createPlatformHttpClient(): HttpClient = HttpClient(OkHttp) {
 
 private fun androidProfileFile(): File? {
     val ctx = NasaraAndroidBridge.appContext ?: return null
-    return File(ctx.filesDir, "nasara_profile_v1.json")
+    return File(ctx.filesDir, "nasara_profile_v2.json")
 }
 
 actual fun loadSavedProfileJson(): String? = runCatching {
@@ -47,7 +54,7 @@ actual fun loadSavedProfileJson(): String? = runCatching {
 actual fun saveProfileJson(json: String) {
     runCatching {
         val target = androidProfileFile() ?: return
-        val temp = File(target.parentFile, "nasara_profile_v1.json.tmp")
+        val temp = File(target.parentFile, "nasara_profile_v2.json.tmp")
         temp.writeText(json, Charsets.UTF_8)
         if (!temp.renameTo(target)) {
             target.writeText(json, Charsets.UTF_8)
@@ -95,6 +102,39 @@ actual fun pickProofImage(onResult: (PickedPhoto?) -> Unit) {
     } else {
         onResult(null)
     }
+}
+
+actual fun startHardwareStepTracking(onStepsDetected: (Int) -> Unit): Boolean {
+    stopHardwareStepTracking()
+    val ctx = NasaraAndroidBridge.appContext ?: return false
+    return runCatching {
+        val manager = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return@runCatching false
+        val stepDetector = manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) ?: return@runCatching false
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                val count = event?.values?.size ?: 0
+                if (count > 0) onStepsDetected(count)
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        val registered = manager.registerListener(listener, stepDetector, SensorManager.SENSOR_DELAY_UI)
+        if (registered) {
+            activeSensorManager = manager
+            activeStepListener = listener
+        }
+        registered
+    }.getOrDefault(false)
+}
+
+actual fun stopHardwareStepTracking() {
+    runCatching {
+        activeStepListener?.let { listener ->
+            activeSensorManager?.unregisterListener(listener)
+        }
+    }
+    activeSensorManager = null
+    activeStepListener = null
 }
 
 @Composable

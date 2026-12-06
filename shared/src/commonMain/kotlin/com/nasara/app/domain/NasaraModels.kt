@@ -3,18 +3,59 @@ package com.nasara.app.domain
 import kotlinx.serialization.Serializable
 
 /**
- * Everyday low-carbon habits calibrated against peer-reviewed DEFRA 2025,
- * IPCC AR6, IEA grid intensity, and Gold Standard TPDDTEC methodologies.
+ * The four focused navigation destinations of Nasara — each screen owns ONE clear user job.
+ */
+enum class NasaraTab(val label: String) {
+    HOME("Home"),
+    TRACK("Track"),
+    REWARDS("Rewards"),
+    PROFILE("Profile"),
+}
+
+/**
+ * Four focused recording modes inside the Track tab.
+ */
+@Serializable
+enum class TrackMode(
+    val title: String,
+    val shortTitle: String,
+    val subtitle: String,
+) {
+    WALK_BIKE(
+        title = "Walk & Bike",
+        shortTitle = "Walk / Bike",
+        subtitle = "Live timer & step tracker for car-free movement",
+    ),
+    COMMUTE(
+        title = "Public Transit",
+        shortTitle = "Transit",
+        subtitle = "Record bus, train, or BRT trips by distance",
+    ),
+    HOME_RECYCLE(
+        title = "Home & Recycle",
+        shortTitle = "Home",
+        subtitle = "Log recycling, clean cooking, refill cups & solar",
+    ),
+    PHOTO_PROOF(
+        title = "Photo Proof",
+        shortTitle = "Photo",
+        subtitle = "Upload a photo for +25% bonus verified points",
+    ),
+}
+
+/**
+ * Everyday low-carbon habits calibrated against peer-reviewed UK DEFRA 2025,
+ * IPCC AR6, IEA grid intensity, and Gold Standard TPDDTEC factors.
  */
 @Serializable
 enum class HabitId(
     val title: String,
     val shortTitle: String,
     val subtitle: String,
-    val category: String,
+    val unitLabel: String,
     val baseGramsCo2: Int,
+    val pointsPerUnit: Int,
     val estimatedMoneySavedUsd: Double,
-    val xpReward: Int,
     val dailyCap: Int,
     val factorCode: String,
     val methodology: String,
@@ -23,150 +64,123 @@ enum class HabitId(
     WALK_OR_CYCLE(
         title = "Walk or Cycle",
         shortTitle = "Walk / Bike",
-        subtitle = "3 km car-free trip",
-        category = "Mobility",
-        baseGramsCo2 = 510,
-        estimatedMoneySavedUsd = 0.65,
-        xpReward = 25,
-        dailyCap = 4,
-        factorCode = "DEFRA-2025-CAR-AVG-3KM",
-        methodology = "UK DEFRA 2025 average petrol car (0.170 kg CO2e/km x 3 km avoided)",
+        subtitle = "Car-free movement (per km)",
+        unitLabel = "km",
+        baseGramsCo2 = 170,
+        pointsPerUnit = 35,
+        estimatedMoneySavedUsd = 0.22,
+        dailyCap = 12,
+        factorCode = "DEFRA-2025-CAR-KM",
+        methodology = "UK DEFRA 2025 average petrol car avoided (0.170 kg CO2e/km)",
         climatiqActivityId = "passenger_vehicle-vehicle_type_car-fuel_source_petrol-distance_na-engine_size_na",
     ),
     PUBLIC_TRANSIT(
-        title = "Shared Transit",
+        title = "Public Transit",
         shortTitle = "Transit",
-        subtitle = "8 km bus or rail commute",
-        category = "Mobility",
-        baseGramsCo2 = 760,
-        estimatedMoneySavedUsd = 1.40,
-        xpReward = 35,
-        dailyCap = 4,
-        factorCode = "DEFRA-2025-BUS-DELTA-8KM",
-        methodology = "UK DEFRA 2025 car vs local bus delta (0.095 kg CO2e/km x 8 km)",
+        subtitle = "Bus or rail instead of car (per km)",
+        unitLabel = "km",
+        baseGramsCo2 = 95,
+        pointsPerUnit = 20,
+        estimatedMoneySavedUsd = 0.18,
+        dailyCap = 12,
+        factorCode = "DEFRA-2025-BUS-DELTA-KM",
+        methodology = "UK DEFRA 2025 petrol car minus local bus (0.095 kg CO2e/km)",
         climatiqActivityId = "passenger_vehicle-vehicle_type_local_bus-fuel_source_na-distance_na-engine_size_na",
     ),
     REUSABLE_BOTTLE(
-        title = "Reusable Vessel",
+        title = "Reusable Bottle",
         shortTitle = "Refill Cup",
-        subtitle = "Skipped single-use plastic",
-        category = "Zero Waste",
+        subtitle = "Skipped single-use plastic container",
+        unitLabel = "refill",
         baseGramsCo2 = 180,
+        pointsPerUnit = 35,
         estimatedMoneySavedUsd = 1.20,
-        xpReward = 15,
-        dailyCap = 5,
-        factorCode = "EPA-PET-BOTTLE-LIFECYCLE",
-        methodology = "IPCC / EPA single-use PET container cradle-to-grave avoidance",
+        dailyCap = 8,
+        factorCode = "EPA-PET-LIFECYCLE",
+        methodology = "IPCC / EPA single-use PET container lifecycle avoidance",
         climatiqActivityId = "waste_type_pet-disposal_method_recycled",
     ),
     SORTED_RECYCLING(
         title = "Sorted Recycling",
         shortTitle = "Recycled",
-        subtitle = "1.5 kg sorted plastics / cans",
-        category = "Zero Waste",
-        baseGramsCo2 = 2250,
-        estimatedMoneySavedUsd = 0.45,
-        xpReward = 55,
-        dailyCap = 3,
-        factorCode = "EPA-WARM-RECYCLE-1.5KG",
-        methodology = "EPA WARM v16 / DEFRA closed-loop recycling vs landfill (1.5 kg)",
+        subtitle = "Sorted plastic, glass, or cans (per kg)",
+        unitLabel = "kg",
+        baseGramsCo2 = 1500,
+        pointsPerUnit = 160,
+        estimatedMoneySavedUsd = 0.35,
+        dailyCap = 6,
+        factorCode = "EPA-WARM-RECYCLE-KG",
+        methodology = "EPA WARM v16 / DEFRA closed-loop recycling avoidance (1.50 kg CO2e/kg)",
         climatiqActivityId = "waste_type_mixed_plastics-disposal_method_recycled",
     ),
     CLEAN_COOKING(
         title = "Clean Cook Meal",
         shortTitle = "Clean Cook",
-        subtitle = "LPG, solar, or induction stove",
-        category = "Home Energy",
+        subtitle = "Solar, LPG, or induction stove meal",
+        unitLabel = "meal",
         baseGramsCo2 = 1400,
+        pointsPerUnit = 150,
         estimatedMoneySavedUsd = 0.55,
-        xpReward = 45,
-        dailyCap = 3,
-        factorCode = "GS-TPDDTEC-CLEAN-MEAL",
-        methodology = "Gold Standard TPDDTEC clean stove delta vs traditional biomass",
+        dailyCap = 5,
+        factorCode = "GS-TPDDTEC-MEAL",
+        methodology = "Gold Standard TPDDTEC clean stove vs traditional biomass baseline",
         climatiqActivityId = "fuel_type_lpg-fuel_use_stationary_combustion",
     ),
     SOLAR_OR_UNPLUG(
         title = "Solar & Unplug",
         shortTitle = "Clean Power",
-        subtitle = "1 kWh solar or standby saved",
-        category = "Home Energy",
+        subtitle = "Clean solar charge or standby saved (kWh)",
+        unitLabel = "kWh",
         baseGramsCo2 = 480,
+        pointsPerUnit = 65,
         estimatedMoneySavedUsd = 0.35,
-        xpReward = 25,
-        dailyCap = 3,
-        factorCode = "IEA-2025-GRID-1KWH",
-        methodology = "IEA 2025 global & regional grid carbon intensity (0.48 kg/kWh)",
+        dailyCap = 6,
+        factorCode = "IEA-2025-GRID-KWH",
+        methodology = "IEA 2025 regional grid carbon intensity (0.48 kg CO2e/kWh)",
         climatiqActivityId = "electricity-supply_grid-source_residual_mix",
     ),
     PLANT_RICH_MEAL(
         title = "Plant-Rich Meal",
         shortTitle = "Plant Meal",
-        subtitle = "Low-carbon local plate",
-        category = "Food",
+        subtitle = "Low-carbon local plant-forward plate",
+        unitLabel = "meal",
         baseGramsCo2 = 1650,
+        pointsPerUnit = 170,
         estimatedMoneySavedUsd = 1.80,
-        xpReward = 45,
-        dailyCap = 3,
-        factorCode = "IPCC-AR6-DIET-SHIFT",
+        dailyCap = 5,
+        factorCode = "IPCC-AR6-DIET",
         methodology = "Poore & Nemecek / IPCC AR6 plant-rich vs high-emission meal delta",
         climatiqActivityId = "consumer_goods-type_food_products_not_elsewhere_specified",
     ),
     AIR_DRY_LAUNDRY(
         title = "Sun-Dried Wash",
         shortTitle = "Sun-Dried",
-        subtitle = "Air-dried instead of dryer",
-        category = "Home Energy",
+        subtitle = "Air-dried laundry instead of electric dryer",
+        unitLabel = "load",
         baseGramsCo2 = 1800,
+        pointsPerUnit = 180,
         estimatedMoneySavedUsd = 0.85,
-        xpReward = 40,
-        dailyCap = 2,
-        factorCode = "DEFRA-DRYER-CYCLE-AVOID",
-        methodology = "DEFRA residential tumble-dryer cycle avoidance (~3.75 kWh saved)",
+        dailyCap = 4,
+        factorCode = "DEFRA-DRYER-LOAD",
+        methodology = "DEFRA residential tumble-dryer cycle avoidance (~3.75 kWh)",
         climatiqActivityId = "electricity-supply_grid-source_residual_mix",
     ),
 }
 
 /**
- * Five visual growth stages of the user's living tree.
- * Every 5,000 g (5.0 kg CO2e) graduates into a permanent planted Tree Certificate.
+ * Botanical growth stages for the Home tree visualization.
  */
 @Serializable
 enum class TreeStage(
     val stageNumber: Int,
     val title: String,
-    val kenteWisdom: String,
     val minGrams: Int,
 ) {
-    SEEDLING(
-        stageNumber = 1,
-        title = "First Sprout",
-        kenteWisdom = "Ahaban — Every forest begins with one quiet leaf.",
-        minGrams = 0,
-    ),
-    YOUNG_ACACIA(
-        stageNumber = 2,
-        title = "Rising Crown",
-        kenteWisdom = "Nkyinkyim — Steady daily turns shape resilient roots.",
-        minGrams = 1000,
-    ),
-    FLOURISHING_GROVE(
-        stageNumber = 3,
-        title = "Shaded Boughs",
-        kenteWisdom = "Bibrise — Harmony between daily life and living soil.",
-        minGrams = 2200,
-    ),
-    ROYAL_CANOPY(
-        stageNumber = 4,
-        title = "Adwinasa Bloom",
-        kenteWisdom = "Sika Futuro — Craft and patience woven into green gold.",
-        minGrams = 3500,
-    ),
-    ANCIENT_BAOBAB(
-        stageNumber = 5,
-        title = "Ready to Plant",
-        kenteWisdom = "Nasara — Your tree is full and ready for the earth.",
-        minGrams = 4600,
-    );
+    SEEDLING(1, "First Sprout", 0),
+    YOUNG_ACACIA(2, "Rising Crown", 1000),
+    FLOURISHING_GROVE(3, "Shaded Boughs", 2200),
+    ROYAL_CANOPY(4, "Adwinasa Bloom", 3500),
+    ANCIENT_BAOBAB(5, "Full Grove", 4600);
 
     companion object {
         const val TREE_MATURITY_GRAMS: Int = 5000
@@ -176,94 +190,138 @@ enum class TreeStage(
     }
 }
 
+/**
+ * Real-world & community rewards redeemable with earned Nasara Points.
+ */
 @Serializable
-data class EnergyBubble(
-    val id: String,
-    val habitId: HabitId?,
-    val label: String,
-    val gramsCo2: Int,
-    val moneySavedUsd: Double,
-    val xpReward: Int,
-    val xFraction: Float,
-    val yFraction: Float,
-    val isPhotoVerified: Boolean = false,
-    val factorSource: String = "DEFRA 2025 / IPCC AR6",
-    val createdEpochMs: Long,
-)
-
-@Serializable
-data class TreeCertificate(
-    val serialId: String,
-    val speciesName: String,
-    val commonName: String,
-    val regionName: String,
-    val coordinates: String,
-    val plantedDateIso: String,
-    val annualCaptureKg: Int,
-    val energyInvestedGrams: Int,
-    val fulfillmentProvider: String,
-    val proofHash: String,
-    val kenteMotifName: String,
-)
-
-@Serializable
-data class DailyQuest(
-    val id: String,
+enum class RewardCatalogId(
     val title: String,
     val subtitle: String,
-    val targetCount: Int,
-    val currentCount: Int,
-    val bonusGrams: Int,
-    val claimed: Boolean = false,
+    val category: String,
+    val pointsCost: Int,
+    val badgeTag: String,
+    val partnerName: String,
 ) {
-    val isCompleted: Boolean
-        get() = currentCount >= targetCount
-
-    val progressFraction: Float
-        get() = (currentCount.toFloat() / targetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+    PLANT_REAL_TREE(
+        title = "Plant a Real Tree",
+        subtitle = "Plants a native African Acacia, Shea, or Mangrove with GPS certificate",
+        category = "Reforestation",
+        pointsCost = 400,
+        badgeTag = "TREE CERT",
+        partnerName = "Nasara Grove / Tree-Nation",
+    ),
+    RETIRE_CARBON_10KG(
+        title = "Retire 10 kg Verified Carbon",
+        subtitle = "Contributes to a Gold Standard community carbon retirement receipt",
+        category = "Carbon Credit",
+        pointsCost = 650,
+        badgeTag = "10 KG CO2",
+        partnerName = "Community PoA Registry",
+    ),
+    TRANSIT_RIDE_PASS(
+        title = "Green Transit Ride Voucher",
+        subtitle = "Partner bus & BRT commuter credit redeemable at transit kiosks",
+        category = "Mobility",
+        pointsCost = 550,
+        badgeTag = "TRANSIT",
+        partnerName = "Metro Green Transit",
+    ),
+    AIRTIME_DATA_VOUCHER(
+        title = "Mobile Data & Airtime ($2)",
+        subtitle = "Instant eco-reward mobile top-up voucher code",
+        category = "Everyday Reward",
+        pointsCost = 850,
+        badgeTag = "AIRTIME",
+        partnerName = "Nasara Eco Partners",
+    ),
+    CLEAN_SOLAR_SHARE(
+        title = "Community Solar Lamp Share",
+        subtitle = "Co-funds clean off-grid solar lighting for a rural student household",
+        category = "Clean Energy",
+        pointsCost = 950,
+        badgeTag = "SOLAR",
+        partnerName = "Sahel Solar Cooperative",
+    ),
 }
+
+/**
+ * Issued reward voucher or tree certificate earned when the user redeems points.
+ */
+@Serializable
+data class RedeemedReward(
+    val id: String,
+    val catalogId: RewardCatalogId,
+    val title: String,
+    val claimCode: String,
+    val pointsSpent: Int,
+    val redeemedDateIso: String,
+    val partnerName: String,
+    val detailLine: String,
+    val coordinatesOrMeta: String,
+    val proofHash: String,
+)
+
+/**
+ * Live active walking/cycling session running inside the Track screen.
+ */
+data class ActiveWalkSession(
+    val isRunning: Boolean = false,
+    val elapsedSeconds: Int = 0,
+    val steps: Int = 0,
+    val isCycling: Boolean = false,
+) {
+    /** Average stride 0.76 m for walking; 2.2 m equivalent stroke for cycling. */
+    val distanceKm: Double
+        get() = if (isCycling) {
+            (steps * 2.15) / 1000.0
+        } else {
+            (steps * 0.76) / 1000.0
+        }
+
+    val estimatedGramsCo2: Int
+        get() = (distanceKm * HabitId.WALK_OR_CYCLE.baseGramsCo2).toInt().coerceAtLeast(if (steps > 0) 25 else 0)
+
+    val estimatedPoints: Int
+        get() = (distanceKm * HabitId.WALK_OR_CYCLE.pointsPerUnit).toInt().coerceAtLeast(if (steps > 0) 10 else 0)
+
+    val formattedDuration: String
+        get() {
+            val mins = elapsedSeconds / 60
+            val secs = elapsedSeconds % 60
+            val mStr = if (mins < 10) "0$mins" else "$mins"
+            val sStr = if (secs < 10) "0$secs" else "$secs"
+            return "$mStr:$sStr"
+        }
+}
+
+@Serializable
+data class ActivityRecord(
+    val id: String,
+    val title: String,
+    val detailSummary: String,
+    val habitId: HabitId,
+    val gramsCo2: Int,
+    val pointsEarned: Int,
+    val moneySavedUsd: Double,
+    val timestampIso: String,
+    val dateIso: String,
+    val factorSource: String,
+    val factorMethodology: String,
+    val photoProofHash: String? = null,
+    val prevChainHash: String,
+    val chainHash: String,
+)
 
 @Serializable
 data class CommunityMember(
     val id: String,
     val displayName: String,
     val city: String,
-    val weeklyGrams: Int,
+    val weeklyPoints: Int,
     val treesPlanted: Int,
     val streakDays: Int,
-    val wateredToday: Boolean = false,
     val isCurrentUser: Boolean = false,
 )
-
-@Serializable
-data class EcoReceipt(
-    val id: String,
-    val title: String,
-    val habitId: HabitId?,
-    val gramsCo2: Int,
-    val moneySavedUsd: Double,
-    val timestampIso: String,
-    val factorSource: String,
-    val factorMethodology: String,
-    val photoProofHash: String? = null,
-    val prevChainHash: String,
-    val chainHash: String,
-    val modeLabel: String,
-)
-
-@Serializable
-enum class BadgeId(
-    val title: String,
-    val subtitle: String,
-    val motifCode: String,
-) {
-    FIRST_SPROUT("First Sprout", "Collected your first green bubble", "AHABAN"),
-    STREAK_KEEPER("Three-Day Flame", "Kept a 3-day eco streak alive", "SIKA"),
-    TREE_PLANTER("Grove Founder", "Graduated & planted a real tree", "NASARA"),
-    PHOTO_WITNESS("True Witness", "Verified a habit with photo proof", "FITAA"),
-    NEIGHBOR_CARE("Shared Shade", "Watered a neighbour's living tree", "BIBRISE"),
-    TEN_KG_GUARDIAN("10 kg Weaver", "Saved over 10 kg CO2e in total", "ADWINASA"),
-}
 
 @Serializable
 data class ApiConfiguration(
@@ -278,9 +336,8 @@ data class ApiConfiguration(
 
 @Serializable
 data class LiveAtmosphere(
-    val cityName: String = "Abuja · West Africa",
     val conditionLabel: String = "Warm Sunlight",
-    val temperatureC: Double = 28.4,
+    val temperatureC: Double = 28.0,
     val globalTreesCount: Long = 86_420_000L,
     val isLiveData: Boolean = false,
 )
@@ -288,29 +345,25 @@ data class LiveAtmosphere(
 @Serializable
 data class NasaraProfileState(
     val userName: String = "You",
-    val totalCo2Grams: Int = 2_180,
-    val currentTreeGrams: Int = 1_180,
-    val totalMoneySavedUsd: Double = 4.25,
-    val xp: Int = 240,
-    val streakDays: Int = 3,
-    val lastActiveDateIso: String = "",
-    val wateredOwnTreeDateIso: String = "",
+    val availablePoints: Int = 620,
+    val lifetimePoints: Int = 1_020,
+    val totalCo2Grams: Int = 4_820,
+    val todaySteps: Int = 2_450,
+    val todayCo2Grams: Int = 1_190,
+    val todayPoints: Int = 240,
+    val totalMoneySavedUsd: Double = 6.95,
+    val streakDays: Int = 4,
     val todayDateIso: String = "",
+    val lastActiveDateIso: String = "",
     val todayHabitCounts: Map<String, Int> = emptyMap(),
-    val floatingBubbles: List<EnergyBubble> = emptyList(),
-    val certificates: List<TreeCertificate> = emptyList(),
-    val quests: List<DailyQuest> = emptyList(),
+    val activities: List<ActivityRecord> = emptyList(),
+    val redeemedRewards: List<RedeemedReward> = emptyList(),
     val communityMembers: List<CommunityMember> = emptyList(),
     val communityPoolGrams: Int = 642_850,
-    val receipts: List<EcoReceipt> = emptyList(),
-    val unlockedBadges: Set<BadgeId> = setOf(BadgeId.FIRST_SPROUT, BadgeId.STREAK_KEEPER),
     val apiConfig: ApiConfiguration = ApiConfiguration(),
 ) {
-    val level: Int
-        get() = (xp / 250) + 1
-
-    val levelProgressFraction: Float
-        get() = ((xp % 250).toFloat() / 250f).coerceIn(0f, 1f)
+    val currentTreeGrams: Int
+        get() = totalCo2Grams % TreeStage.TREE_MATURITY_GRAMS
 
     val currentTreeStage: TreeStage
         get() = TreeStage.fromEnergyGrams(currentTreeGrams)
@@ -318,38 +371,24 @@ data class NasaraProfileState(
     val treeGrowthFraction: Float
         get() = (currentTreeGrams.toFloat() / TreeStage.TREE_MATURITY_GRAMS).coerceIn(0f, 1f)
 
-    val gramsRemainingForNextTree: Int
-        get() = (TreeStage.TREE_MATURITY_GRAMS - currentTreeGrams).coerceAtLeast(0)
+    val treesPlantedCount: Int
+        get() = redeemedRewards.count { it.catalogId == RewardCatalogId.PLANT_REAL_TREE }
 
-    val communityPoolTargetGrams: Int
-        get() = 1_000_000 // 1,000 kg = 1.000 tCO2e Gold Standard PoA pooled milestone
+    val dailyStepGoal: Int
+        get() = 6_000
+
+    val dailyStepProgress: Float
+        get() = (todaySteps.toFloat() / dailyStepGoal).coerceIn(0f, 1f)
 
     val communityPoolFraction: Float
-        get() = ((communityPoolGrams % communityPoolTargetGrams).toFloat() / communityPoolTargetGrams)
-            .coerceIn(0f, 1f)
-
-    val communityTonnesCompleted: Int
-        get() = communityPoolGrams / communityPoolTargetGrams
-}
-
-enum class NasaraTab(val label: String) {
-    SANCTUARY("Sanctuary"),
-    FOREST("Forest"),
-    VAULT("Vault"),
+        get() = ((communityPoolGrams % 1_000_000).toFloat() / 1_000_000f).coerceIn(0f, 1f)
 }
 
 data class CelebrationBanner(
     val id: Long,
     val title: String,
     val subtitle: String,
-    val isGoldMilestone: Boolean = false,
-)
-
-data class BubblePopEffect(
-    val id: Long,
-    val label: String,
-    val xFraction: Float,
-    val yFraction: Float,
+    val isGold: Boolean = false,
 )
 
 data class PickedPhoto(
@@ -368,12 +407,13 @@ data class PickedPhoto(
 data class NasaraUiState(
     val profile: NasaraProfileState = NasaraProfileState(),
     val atmosphere: LiveAtmosphere = LiveAtmosphere(),
-    val activeTab: NasaraTab = NasaraTab.SANCTUARY,
+    val activeTab: NasaraTab = NasaraTab.HOME,
+    val activeTrackMode: TrackMode = TrackMode.WALK_BIKE,
+    val walkSession: ActiveWalkSession = ActiveWalkSession(),
     val banner: CelebrationBanner? = null,
-    val lastPopEffect: BubblePopEffect? = null,
     val isBusy: Boolean = false,
     val chainIntegrityValid: Boolean = true,
-    val selectedCertificate: TreeCertificate? = null,
+    val selectedReward: RedeemedReward? = null,
     val pendingPhoto: PickedPhoto? = null,
     val photoPreviewSummary: String? = null,
     val suggestedPhotoHabit: HabitId = HabitId.WALK_OR_CYCLE,
